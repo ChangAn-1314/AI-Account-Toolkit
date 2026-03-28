@@ -15,6 +15,78 @@ ChatGPT Team 一键注册工具是一个功能完整的 Web 管理界面，用�
 - **Token 导出** - 导出 OAuth Token 为 ZIP 文件
 - **Sub2Api 上传** - 支持将 Token 上传到 Sub2Api 平台
 
+## Kiro 设计说明
+
+本工具已集成 Kiro 账号注册、OAuth 令牌获取与 Sub2API 推送，适用于批量注册与统一管理。
+
+### 1) 注册流程
+
+Kiro 支持两种注册模式（由 `kiro_register_mode` 控制）：
+
+- `api`：通过 AWS Builder ID API 注册（`kiro_api_register.py`）
+- `browser`：通过浏览器自动化注册
+- `api_fallback_browser`：API 失败后回退浏览器
+
+### 2) OAuth 与 Token 生成
+
+- `kiro_oauth.py` 使用 Kiro Web Portal 的 CBOR RPC 接口完成登录与换取 token。
+- 产出字段：`access_token`、`refresh_token`、`expires_in`、`profile_arn`、`idp`。
+
+### 3) Sub2API 推送
+
+Kiro 的推送由 `kiro_register._push_kiro_to_sub2api(...)` 实现：
+
+- 支持 **base URL** 与 **完整 endpoint** 两种配置
+  - `http://host:8000` 或 `http://host:8000/api/v1/admin/accounts`
+- 推送 payload：
+
+```json
+{
+  "name": "kiro-email",
+  "platform": "kiro",
+  "type": "kiro-social",
+  "credentials": {
+    "auth_method": "social",
+    "access_token": "...",
+    "refresh_token": "...",
+    "expires_at": "...",
+    "expires_in": 3600,
+    "profile_arn": "...",
+    "api_region": "us-east-1",
+    "auth_region": "us-east-1"
+  },
+  "concurrency": 1,
+  "priority": 1,
+  "auto_pause_on_expired": true,
+  "extra": {
+    "email": "...",
+    "idp": "builder",
+    "profile_arn": "..."
+  },
+  "group_ids": []
+}
+```
+
+### 4) Kiro 相关配置项
+
+在 `config.json` 中配置：
+
+| 配置项 | 说明 |
+|--------|------|
+| `kiro_register_mode` | 注册模式：`api` / `browser` / `api_fallback_browser` |
+| `enable_sub2api` | 是否启用 Sub2API 推送 |
+| `sub2api_api_base` | Sub2API base URL（可选） |
+| `sub2api_admin_api_key` | Sub2API 管理端 API Key（可选） |
+| `sub2api_bearer_token` | Sub2API Bearer Token（可选） |
+| `sub2api_group_ids` | Sub2API 分组 ID 列表 |
+| `sub2api_account_concurrency` | 账号并发数 |
+| `sub2api_account_priority` | 账号优先级 |
+
+### 5) 与 ChatGPT/Team 的区别
+
+- ChatGPT/Team 会落地 `codex_tokens` 并可走 CPA 上传；Kiro 仅推送 Sub2API。
+- ChatGPT/Team 需要完整 `SUB2API_URL`（或配置 `sub2api_api_base`）；Kiro 支持 base 或完整 endpoint。
+
 ## 项目结构
 
 ```
@@ -86,6 +158,7 @@ pip install flask
 | `npcmail_api_key` | NPCMail API 密钥 |
 | `npcmail_domain` | NPCMail 域名 |
 | `proxy` | 代理地址 |
+| `auth_tokens` | API 鉴权 Token 列表；为空/不配置时默认放行 |
 | `enable_oauth` | 是否启用 OAuth 自动授权 |
 | `SUB2API_URL` | Sub2Api 平台 URL |
 | `SUB2API_TOKEN` | Sub2Api 平台 Token |
@@ -126,6 +199,20 @@ python app.py
 | `/api/logs` | GET | SSE 日志流 |
 | `/api/accounts` | GET/DELETE | 账号列表/删除 |
 | `/api/export` | POST | 导出 Token |
+
+## API 鉴权
+
+默认不配置 `auth_tokens` 时放行所有请求。配置后需提供 token 才能访问 `/api/*`：
+
+- Header：`Authorization: Bearer <token>`
+- URL 参数：`?auth_token=<token>`（或 `?token=<token>`）
+
+示例：
+
+```bash
+curl -H "Authorization: Bearer your-token" http://localhost:5000/api/status
+curl "http://localhost:5000/api/status?auth_token=your-token"
+```
 
 ## 注意事项
 

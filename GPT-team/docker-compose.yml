@@ -1,0 +1,10 @@
+services:
+  gpt-team:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gpt-team
+    volumes:
+      - ./config.yaml:/app/config.yaml
+      - ./accounts.txt:/app/accounts.txt
+    restart: "no"
